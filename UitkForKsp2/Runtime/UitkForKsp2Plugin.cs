@@ -99,7 +99,13 @@ public static class UitkForKsp2Plugin /* : BaseUnityPlugin */
             ps.referenceResolution = GetPanelReferenceResolution(backingResolution, gameResolution);
             ps.match = GetMatchAxis(gameResolution);
 
-            ApplyPanelSettings.Invoke(ps, Array.Empty<object>());
+            // ApplyPanelSettings accesses ps.panel and eagerly creates a BaseRuntimePanel. Skip it while no
+            // renderer is attached so hidden windows do not pay per-frame UpdatePanels and RepaintPanels costs.
+            // PanelSettings.RuntimePanelAccess.panel calls ApplyPanelSettings automatically on first attach.
+            if (UitkForKsp2.Panel.PanelFactory.IsPanelInitialized(ps))
+            {
+                ApplyPanelSettings.Invoke(ps, Array.Empty<object>());
+            }
         }
         catch (Exception e)
         {

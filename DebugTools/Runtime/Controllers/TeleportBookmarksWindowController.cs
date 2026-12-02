@@ -96,6 +96,11 @@ namespace DebugTools.Runtime.Controllers
             _nextBookmark.clicked += OnNextBookmark;
 
             _teleportBookmarksView = RootElement.Q<ScrollView>("bookmarks");
+
+            if (_bookmarksLists.Count == 0 && Game != null && Game.UniverseModel != null)
+            {
+                PopulateBookmarksLists();
+            }
         }
 
         /// <summary>

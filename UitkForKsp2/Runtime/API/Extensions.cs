@@ -257,6 +257,7 @@ public static class Extensions
         }
 
         renderer.enabled = false;
+        PanelFactory.DisposePanelIfUnused(renderer.panelSettings);
     }
 
     /// <summary>

@@ -162,10 +162,21 @@ public static class Window
             root.AddManipulator(new OrderManipulator(renderer));
         }
 
-        root.schedule!.Execute(() =>
+        // Defer PanelFactory.Apply until attached to a live panel so hidden windows do not create or schedule on a BaseRuntimePanel.
+        root.RegisterCallback<AttachToPanelEvent>(_ =>
         {
-            PanelFactory.Apply(renderer.panelSettings!);
+            root.schedule!.Execute(() =>
+            {
+                PanelFactory.Apply(renderer.panelSettings!);
+            });
         });
+        if (root.panel != null)
+        {
+            root.schedule!.Execute(() =>
+            {
+                PanelFactory.Apply(renderer.panelSettings!);
+            });
+        }
     }
 
     private static void RegisterTextFieldBlurOnOutsidePointerDown(VisualElement root, VisualElement documentRoot)

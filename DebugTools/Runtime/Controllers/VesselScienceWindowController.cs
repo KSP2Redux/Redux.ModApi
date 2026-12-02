@@ -102,6 +102,11 @@ namespace DebugTools.Runtime.Controllers
 
             _experimentIDsView = RootElement.Q<ScrollView>("experiment-ids");
             _reportsView = RootElement.Q<ScrollView>("reports");
+
+            if (Game != null && Game.ScienceManager?.ScienceExperimentsDataStore?.IsInitialized == true)
+            {
+                UpdateScienceMetadata();
+            }
         }
 
         private void OnGameLoaded(MessageCenterMessage msg)

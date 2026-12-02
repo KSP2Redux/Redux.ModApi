@@ -28,6 +28,7 @@ namespace DebugTools.Runtime.Controllers
 
         // The backing field for the IsWindowOpen property
         private bool _isWindowOpen;
+        private bool _hasVisibilityState;
 
         /// <summary>
         /// The state of the window. Setting this value will open or close the window.
@@ -37,11 +38,31 @@ namespace DebugTools.Runtime.Controllers
             get => _isWindowOpen;
             set
             {
+                if (_hasVisibilityState && _isWindowOpen == value)
+                {
+                    return;
+                }
+
+                _hasVisibilityState = true;
                 _isWindowOpen = value;
-                // Set the display style of the root element to show or hide the window
-                _rootElement.style.display = value ? DisplayStyle.Flex : DisplayStyle.None;
-                // A closed window's renderer is switched off, which keeps its tree, as for the other debug windows.
-                _window.enabled = value;
+                if (_rootElement != null)
+                {
+                    _rootElement.style.display = value ? DisplayStyle.Flex : DisplayStyle.None;
+                }
+
+                if (_window == null)
+                {
+                    return;
+                }
+
+                if (value)
+                {
+                    _window.Show();
+                }
+                else
+                {
+                    _window.Hide();
+                }
             }
         }
 

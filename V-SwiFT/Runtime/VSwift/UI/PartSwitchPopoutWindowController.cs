@@ -17,13 +17,23 @@ namespace VSwift.UI
     public class PartSwitchPopoutWindowController : MonoBehaviour
     {
         private static PartSwitchPopoutWindowController Instance;
+        private static WindowOptions? _windowOptions;
+        private static VisualTreeAsset? _popoutUxml;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
         {
             Instance = null;
+            _windowOptions = null;
+            _popoutUxml = null;
             VariantNameContainer = null;
             RequirementContainer = null;
+        }
+
+        internal static void Configure(WindowOptions options, VisualTreeAsset uxml)
+        {
+            _windowOptions = options;
+            _popoutUxml = uxml;
         }
 
         private PanelRenderer _window;
@@ -35,14 +45,29 @@ namespace VSwift.UI
         private ScrollView _variantSelect;
         private ScrollView _variantInformation;
         private Button _selectVariant;
+        private bool _uiBound;
+        private bool _isOpen;
+        private bool _hasVisibilityState;
 
         private void Awake()
         {
             Instance = this;
-            Redux.Messages.StateChanges.VehicleAssemblyBuilderLeft += _ => IsWindowOpen = false;
+            Redux.Messages.StateChanges.VehicleAssemblyBuilderLeft += OnVabLeft;
         }
 
-        private bool _isOpen;
+        private void OnDestroy()
+        {
+            Redux.Messages.StateChanges.VehicleAssemblyBuilderLeft -= OnVabLeft;
+            if (ReferenceEquals(Instance, this))
+            {
+                Instance = null;
+            }
+        }
+
+        private void OnVabLeft(KSP.Messages.MessageCenterMessage _)
+        {
+            IsWindowOpen = false;
+        }
 
         /// <summary>
         /// Gets or sets whether the popout window is visible.
@@ -52,8 +77,31 @@ namespace VSwift.UI
             get => _isOpen;
             set
             {
+                if (_hasVisibilityState && _isOpen == value)
+                {
+                    return;
+                }
+
+                _hasVisibilityState = true;
                 _isOpen = value;
-                _rootElement.style.display = value ? DisplayStyle.Flex : DisplayStyle.None;
+                if (_rootElement != null)
+                {
+                    _rootElement.style.display = value ? DisplayStyle.Flex : DisplayStyle.None;
+                }
+
+                if (_window == null)
+                {
+                    return;
+                }
+
+                if (value)
+                {
+                    _window.Show();
+                }
+                else
+                {
+                    _window.Hide();
+                }
             }
         }
 
@@ -83,6 +131,11 @@ namespace VSwift.UI
         /// </summary>
         private void OnEnable()
         {
+            if (_uiBound)
+            {
+                return;
+            }
+
             // Get the PanelRenderer component from the game object
             _window = GetComponent<PanelRenderer>();
 
@@ -91,6 +144,12 @@ namespace VSwift.UI
             // so we need to get the first child of the TemplateContainer to get our actual root VisualElement.
             _window.OnPanelRoot(panelRoot =>
             {
+                if (_uiBound)
+                {
+                    return;
+                }
+
+                _uiBound = true;
                 _rootElement = panelRoot.Q<VisualElement>("window");
                 _closeButton = _rootElement.Q<Button>("close-button");
                 _closeButton.clicked += () => IsWindowOpen = false;
@@ -114,7 +173,24 @@ namespace VSwift.UI
         /// </summary>
         /// <param name="partSwitch">The part-switch module the variant set belongs to.</param>
         /// <param name="variantSet">The variant set to display.</param>
-        public static void ShowFor(Module_PartSwitch partSwitch, VariantSet variantSet) => Instance.ShowForInternal(partSwitch,variantSet);
+        public static void ShowFor(Module_PartSwitch partSwitch, VariantSet variantSet)
+        {
+            if (Instance == null)
+            {
+                if (_windowOptions == null || _popoutUxml == null)
+                {
+                    return;
+                }
+
+                PanelRenderer popOutWindow = Window.Create(_windowOptions.Value, _popoutUxml);
+                popOutWindow.gameObject.AddComponent<PartSwitchPopoutWindowController>();
+            }
+
+            if (Instance != null)
+            {
+                Instance.ShowForInternal(partSwitch, variantSet);
+            }
+        }
 
         private int _variantIndex;
 

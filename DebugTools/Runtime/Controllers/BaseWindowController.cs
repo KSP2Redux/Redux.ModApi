@@ -14,8 +14,9 @@ namespace DebugTools.Runtime.Controllers
         protected VisualElement RootElement;
     
         // The backing field for the IsWindowOpen property
-        private bool _isWindowOpen = false;
-    
+        private bool _isWindowOpen;
+        private bool _hasVisibilityState;
+
         // Close button
         public Button CloseButton;
 
@@ -27,13 +28,31 @@ namespace DebugTools.Runtime.Controllers
             get => _isWindowOpen;
             set
             {
+                if (_hasVisibilityState && _isWindowOpen == value)
+                {
+                    return;
+                }
+
+                _hasVisibilityState = true;
                 _isWindowOpen = value;
-                // Set the display style of the root element to show or hide the window
-                RootElement.style.display = value ? DisplayStyle.Flex : DisplayStyle.None;
-                // Every panel is updated and repainted on every frame, shown or not, and the closed debug windows cost
-                // a third of a millisecond a frame between them. A closed window's renderer is switched off, which
-                // keeps its tree as it is.
-                Window.enabled = value;
+                if (RootElement != null)
+                {
+                    RootElement.style.display = value ? DisplayStyle.Flex : DisplayStyle.None;
+                }
+
+                if (Window == null)
+                {
+                    return;
+                }
+
+                if (value)
+                {
+                    Window.Show();
+                }
+                else
+                {
+                    Window.Hide();
+                }
             }
         }
 

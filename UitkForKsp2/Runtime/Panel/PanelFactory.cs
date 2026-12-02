@@ -28,6 +28,26 @@ internal static class PanelFactory
         BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
     )!;
 
+    private static readonly PropertyInfo? IsInitializedProperty = typeof(PanelSettings).GetProperty(
+        "isInitialized",
+        BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
+    );
+
+    private static readonly FieldInfo? AttachedPanelComponentsListField = typeof(PanelSettings).GetField(
+        "m_AttachedPanelComponentsList",
+        BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
+    );
+
+    private static readonly FieldInfo? AttachedComponentsField = AttachedPanelComponentsListField?.FieldType.GetField(
+        "m_AttachedPanelComponents",
+        BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
+    );
+
+    private static readonly MethodInfo? DisposePanelMethod = typeof(PanelSettings).GetMethod(
+        "DisposePanel",
+        BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
+    );
+
     /// <summary>
     /// Creates a per-window <see cref="PanelSettings"/> instance (a clone of the scaled or fixed template). Each
     /// window owns its PanelSettings so it can set its own <c>sortingOrder</c>, which is what controls z-order both
@@ -58,9 +78,45 @@ internal static class PanelFactory
         return panelSettings;
     }
 
+    public static bool IsPanelInitialized(PanelSettings? panelSettings)
+    {
+        if (panelSettings == null || IsInitializedProperty == null)
+        {
+            return false;
+        }
+
+        return IsInitializedProperty.GetValue(panelSettings) is true;
+    }
+
+    public static void DisposePanelIfUnused(PanelSettings? panelSettings)
+    {
+        if (panelSettings == null || !IsPanelInitialized(panelSettings) || DisposePanelMethod == null)
+        {
+            return;
+        }
+
+        if (HasAttachedComponents(panelSettings))
+        {
+            return;
+        }
+
+        DisposePanelMethod.Invoke(panelSettings, Array.Empty<object>());
+    }
+
+    private static bool HasAttachedComponents(PanelSettings panelSettings)
+    {
+        object? componentList = AttachedPanelComponentsListField?.GetValue(panelSettings);
+        if (componentList == null)
+        {
+            return false;
+        }
+
+        return AttachedComponentsField?.GetValue(componentList) is System.Collections.ICollection { Count: > 0 };
+    }
+
     public static void Apply(PanelSettings panelSettings)
     {
-        if (panelSettings == null)
+        if (panelSettings == null || !IsPanelInitialized(panelSettings))
         {
             return;
         }

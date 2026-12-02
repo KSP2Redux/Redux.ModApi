@@ -69,8 +69,7 @@ namespace VSwift
                 }
             };
 
-            var popOutWindow = Window.Create(windowOptions, popoutWindowControllerUxml);
-            var popoutWindowController = popOutWindow.gameObject.AddComponent<PartSwitchPopoutWindowController>();
+            PartSwitchPopoutWindowController.Configure(windowOptions, popoutWindowControllerUxml);
 
             // TODO: Refactor vswift ui loading to use addressables
 

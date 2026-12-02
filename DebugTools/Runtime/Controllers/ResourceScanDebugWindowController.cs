@@ -23,16 +23,21 @@ namespace DebugTools.Runtime.Controllers
         private Button _unscanAll;
 
         private bool _isCurrentResourceScanned;
-        
+
+        private void Awake()
+        {
+            Game.Messages.Subscribe<GameLoadFinishedMessage>(OnGameLoadFinished);
+        }
+
         private void OnEnable()
         {
             Enable();
-            
+
             _celestialBody = RootElement.Q<DropdownField>("celestial-body");
             _celestialBody.RegisterValueChangedCallback(CelestialBodyChanged);
 
             _resource = RootElement.Q<DropdownField>("resource");
-            
+
             _scanned = RootElement.Q<ScrollView>("scanned");
             _unscanned = RootElement.Q<ScrollView>("unscanned");
 
@@ -48,15 +53,18 @@ namespace DebugTools.Runtime.Controllers
             _scanAll = RootElement.Q<Button>("scan-all");
             _scanAll.clicked += ScanAll;
 
-            _scanAll = RootElement.Q<Button>("unscan-all");
-            _scanAll.clicked += UnscanAll;
+            _unscanAll = RootElement.Q<Button>("unscan-all");
+            _unscanAll.clicked += UnscanAll;
 
-            Game.Messages.Subscribe<GameLoadFinishedMessage>(OnGameLoadFinished);
+            if (ISRUResourceManager.CbResources.Count > 0)
+            {
+                PopulateFromResources();
+            }
         }
 
         private void OnDestroy()
         {
-            if (!IsGameShuttingDown)
+            if (!IsGameShuttingDown && Game != null)
             {
                 Game.Messages.Unsubscribe<GameLoadFinishedMessage>(OnGameLoadFinished);
             }
@@ -68,7 +76,12 @@ namespace DebugTools.Runtime.Controllers
             {
                 return;
             }
-            
+
+            PopulateFromResources();
+        }
+
+        private void PopulateFromResources()
+        {
             var bodies = ISRUResourceManager.CbResources.Keys.ToList();
             _celestialBody.choices = bodies;
             if (bodies.Count == 0)

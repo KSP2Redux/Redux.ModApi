@@ -62,6 +62,8 @@ namespace DebugTools.Runtime.Controllers.VesselTools
         private Toggle _showSASCharts;
         private SASChartsWindowController? _sasCharts;
 
+        private readonly HashSet<string> _loadingChildWindows = new();
+
         // Joints
         private Toggle? _inertiaTensorScaling;
         private Toggle? _dynamicTensorSolution;
@@ -222,6 +224,7 @@ namespace DebugTools.Runtime.Controllers.VesselTools
             _showPhysicsForce.RegisterValueChangedCallback(OnShowPhysicsForceChanged);
 
             _initialized = true;
+            Refresh();
         }
 
         private void OnDisable()
@@ -229,104 +232,97 @@ namespace DebugTools.Runtime.Controllers.VesselTools
             JointDebugState.Changed -= OnJointDebugStateChanged;
         }
 
+        private void BindChildWindowToggle<TController>(
+            string uxmlName,
+            Toggle? toggle,
+            Func<TController?> getter,
+            Action<TController> setter
+        ) where TController : BaseWindowController
+        {
+            if (toggle == null)
+                return;
+
+            toggle.RegisterValueChangedCallback(evt =>
+            {
+                TController? existing = getter();
+                if (existing != null)
+                {
+                    existing.IsWindowOpen = evt.newValue;
+                    return;
+                }
+
+                if (!evt.newValue || !_loadingChildWindows.Add(uxmlName))
+                    return;
+
+                UITKHelper.LoadUxml(uxmlName, uxml =>
+                {
+                    _loadingChildWindows.Remove(uxmlName);
+                    var window = UITKHelper.CreateWindowFromUxml(uxml, uxmlName);
+                    var controller = window.gameObject.AddComponent<TController>();
+                    setter(controller);
+                    controller.CloseButton.clicked += () =>
+                    {
+                        controller.IsWindowOpen = false;
+                        toggle.SetValueWithoutNotify(false);
+                    };
+                    controller.IsWindowOpen = toggle.value;
+                });
+            });
+        }
+
         private void InitThermalData()
         {
             _thermalDataToggle = RootElement.Q<Toggle>("thermal-data-toggle");
-
-            UITKHelper.LoadUxml("ThermalDataWindow", uxml =>
-            {
-                var window = UITKHelper.CreateWindowFromUxml(uxml, "ThermalDataWindow");
-                _thermalData = window.gameObject.AddComponent<ThermalDataWindowController>();
-                _thermalData.IsWindowOpen = false;
-
-                _thermalDataToggle!.RegisterValueChangedCallback(evt => _thermalData.IsWindowOpen = evt.newValue);
-
-                _thermalData.CloseButton.clicked += () =>
-                {
-                    _thermalData.IsWindowOpen = false;
-                    _thermalDataToggle!.value = false;
-                };
-            });
+            BindChildWindowToggle<ThermalDataWindowController>(
+                "ThermalDataWindow",
+                _thermalDataToggle,
+                () => _thermalData,
+                controller => _thermalData = controller
+            );
         }
 
         private void InitMassStats()
         {
             _massStatsToggle = RootElement.Q<Toggle>("mass-stats-toggle");
-
-            UITKHelper.LoadUxml("MassStatsWindow", uxml =>
-            {
-                var window = UITKHelper.CreateWindowFromUxml(uxml, "MassStatsWindow");
-                _massStats = window.gameObject.AddComponent<MassStatsWindowController>();
-                _massStats.IsWindowOpen = false;
-
-                _massStatsToggle!.RegisterValueChangedCallback(evt => _massStats.IsWindowOpen = evt.newValue);
-
-                _massStats.CloseButton.clicked += () =>
-                {
-                    _massStats.IsWindowOpen = false;
-                    _massStatsToggle!.value = false;
-                };
-            });
+            BindChildWindowToggle<MassStatsWindowController>(
+                "MassStatsWindow",
+                _massStatsToggle,
+                () => _massStats,
+                controller => _massStats = controller
+            );
         }
 
         private void InitManeuvers()
         {
             _maneuversToggle = RootElement.Q<Toggle>("maneuvers-toggle");
-
-            UITKHelper.LoadUxml("ManeuversWindow", uxml =>
-            {
-                var window = UITKHelper.CreateWindowFromUxml(uxml, "ManeuversWindow");
-                _maneuvers = window.gameObject.AddComponent<ManeuverNodesWindowController>();
-                _maneuvers.IsWindowOpen = false;
-
-                _maneuversToggle!.RegisterValueChangedCallback(evt => _maneuvers.IsWindowOpen = evt.newValue);
-
-                _maneuvers.CloseButton.clicked += () =>
-                {
-                    _maneuvers.IsWindowOpen = false;
-                    _maneuversToggle!.value = false;
-                };
-            });
+            BindChildWindowToggle<ManeuverNodesWindowController>(
+                "ManeuversWindow",
+                _maneuversToggle,
+                () => _maneuvers,
+                controller => _maneuvers = controller
+            );
         }
 
         private void InitCoords()
         {
             _coordsToggle = RootElement.Q<Toggle>("coords-toggle");
-
-            UITKHelper.LoadUxml("VesselCoordinatesWindow", uxml =>
-            {
-                var window = UITKHelper.CreateWindowFromUxml(uxml, "VesselCoordinatesWindow");
-                _coords = window.gameObject.AddComponent<VesselCoordinatesWindowController>();
-                _coords.IsWindowOpen = false;
-
-                _coordsToggle!.RegisterValueChangedCallback(evt => _coords.IsWindowOpen = evt.newValue);
-
-                _coords.CloseButton.clicked += () =>
-                {
-                    _coords.IsWindowOpen = false;
-                    _coordsToggle!.value = false;
-                };
-            });
+            BindChildWindowToggle<VesselCoordinatesWindowController>(
+                "VesselCoordinatesWindow",
+                _coordsToggle,
+                () => _coords,
+                controller => _coords = controller
+            );
         }
 
         private void InitSASCharts()
         {
             _showSASCharts = RootElement.Q<Toggle>("show-sas-charts");
-
-            UITKHelper.LoadUxml("SASChartsWindow", uxml =>
-            {
-                var window = UITKHelper.CreateWindowFromUxml(uxml, "SASChartsWindow");
-                _sasCharts = window.gameObject.AddComponent<SASChartsWindowController>();
-                _sasCharts.IsWindowOpen = false;
-
-                _showSASCharts!.RegisterValueChangedCallback(evt => _sasCharts.IsWindowOpen = evt.newValue);
-
-                _sasCharts.CloseButton.clicked += () =>
-                {
-                    _sasCharts.IsWindowOpen = false;
-                    _showSASCharts!.value = false;
-                };
-            });
+            BindChildWindowToggle<SASChartsWindowController>(
+                "SASChartsWindow",
+                _showSASCharts,
+                () => _sasCharts,
+                controller => _sasCharts = controller
+            );
         }
 
         private void LateUpdate()

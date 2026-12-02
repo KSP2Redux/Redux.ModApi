@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using DebugTools.Runtime.Controllers;
 using DebugTools.Runtime.Controllers.FlightTools;
@@ -21,6 +22,9 @@ namespace DebugTools
         internal const string TerrainDebugWindowName = "TerrainDebugWindow";
 
         private static readonly Dictionary<string, BaseWindowController> _windows = new();
+        private static readonly Dictionary<string, Action<bool>> _windowSetters = new();
+        private static readonly Dictionary<string, bool> _pendingOpenStates = new();
+        private static readonly HashSet<string> _loadingWindows = new();
         private static DebugWindowController? DebugWindowController { get; set; }
 
         internal static ILogger Logger;
@@ -32,6 +36,9 @@ namespace DebugTools
             // state (UDR0002) and re-subscribe idempotently to the static event (UDR0003).
             DebugWindowController = null;
             _windows.Clear();
+            _windowSetters.Clear();
+            _pendingOpenStates.Clear();
+            _loadingWindows.Clear();
             Logger = null;
             ReduxManager.OnInitialized -= PreInitialize;
             ReduxManager.OnInitialized += PreInitialize;
@@ -70,38 +77,73 @@ namespace DebugTools
 
         internal static bool TryToggleWindow(string windowName)
         {
-            if (DebugWindowController == null || !_windows.TryGetValue(windowName, out var window) || window == null ||
+            if (DebugWindowController == null ||
                 !DebugWindowController.WindowToggles.TryGetValue(windowName, out var toggle))
                 return false;
 
-            window.IsWindowOpen = !window.IsWindowOpen;
-            toggle.SetValueWithoutNotify(window.IsWindowOpen);
+            if (_windows.TryGetValue(windowName, out var window) && window != null)
+            {
+                bool nextOpen = !window.IsWindowOpen;
+                window.IsWindowOpen = nextOpen;
+                toggle.SetValueWithoutNotify(nextOpen);
+                return true;
+            }
+
+            if (!_windowSetters.TryGetValue(windowName, out var setter))
+                return false;
+
+            bool pendingOpen = !(_pendingOpenStates.TryGetValue(windowName, out bool current) && current);
+            toggle.SetValueWithoutNotify(pendingOpen);
+            setter(pendingOpen);
             return true;
         }
 
         private static void CreateDebugWindow<T>(string windowName, string toggleLabel) where T : BaseWindowController
         {
-            // Load window UXML
+            if (DebugWindowController == null) return;
+
+            _windowSetters[windowName] = open => SetWindowOpen<T>(windowName, open);
+            DebugWindowController.RegisterToggle(windowName, toggleLabel,
+                evt => SetWindowOpen<T>(windowName, evt.newValue));
+        }
+
+        private static void SetWindowOpen<T>(string windowName, bool open) where T : BaseWindowController
+        {
+            if (_windows.TryGetValue(windowName, out var existing) && existing != null)
+            {
+                existing.IsWindowOpen = open;
+                return;
+            }
+
+            _pendingOpenStates[windowName] = open;
+            if (!open || !_loadingWindows.Add(windowName))
+                return;
+
+            // Create debug sub-windows only when first opened so closed windows own no panels or controllers.
             UITKHelper.LoadUxml(windowName, uxml =>
             {
-                // Create UITK window
-                var window = UITKHelper.CreateWindowFromUxml(uxml, windowName);
-
-                // Attach window controller
-                var controller = window.gameObject.AddComponent<T>();
-                controller.IsWindowOpen = false;
-
+                _loadingWindows.Remove(windowName);
                 if (DebugWindowController == null) return;
-                
-                // Setup window toggling & close button
-                DebugWindowController.RegisterToggle(windowName, toggleLabel,
-                    evt => controller.IsWindowOpen = evt.newValue);
+
+                var window = UITKHelper.CreateWindowFromUxml(uxml, windowName);
+                var controller = window.gameObject.AddComponent<T>();
                 _windows[windowName] = controller;
                 controller.CloseButton.clicked += () =>
                 {
                     controller.IsWindowOpen = false;
-                    DebugWindowController.WindowToggles[windowName].value = false;
+                    if (DebugWindowController != null &&
+                        DebugWindowController.WindowToggles.TryGetValue(windowName, out var toggle))
+                    {
+                        toggle.SetValueWithoutNotify(false);
+                    }
                 };
+
+                bool shouldOpen = _pendingOpenStates.TryGetValue(windowName, out bool pending) && pending;
+                controller.IsWindowOpen = shouldOpen;
+                if (DebugWindowController.WindowToggles.TryGetValue(windowName, out var windowToggle))
+                {
+                    windowToggle.SetValueWithoutNotify(shouldOpen);
+                }
             });
         }
 
