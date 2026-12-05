@@ -8,6 +8,14 @@ namespace UitkForKsp2.API.Manipulator;
 /// </summary>
 public class GameInputBlockManipulator : IManipulator
 {
+    /// <summary>
+    /// Runs the fallback pointer check only while this manipulator holds a gameplay input lock.
+    /// </summary>
+    public static bool IsIdleStateCheckPaused = true;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStaticState() => IsIdleStateCheckPaused = true;
+
     private VisualElement? _target;
     private IVisualElementScheduledItem? _stateCheck;
     private bool _hasLock;
@@ -58,7 +66,11 @@ public class GameInputBlockManipulator : IManipulator
             return;
 
         Extensions.ElementHidden += OnElementHidden;
-        StartStateCheck();
+        if (!IsIdleStateCheckPaused)
+        {
+            StartStateCheck();
+        }
+        CheckPointerState();
     }
 
     private void UnregisterCallbacks(VisualElement target)
@@ -199,7 +211,10 @@ public class GameInputBlockManipulator : IManipulator
     {
         Extensions.ElementHidden -= OnElementHidden;
         Extensions.ElementHidden += OnElementHidden;
-        StartStateCheck();
+        if (!IsIdleStateCheckPaused)
+        {
+            StartStateCheck();
+        }
         CheckPointerState();
     }
 
@@ -221,7 +236,12 @@ public class GameInputBlockManipulator : IManipulator
 
     private void StartStateCheck()
     {
-        _stateCheck?.Pause();
+        if (_stateCheck != null)
+        {
+            _stateCheck.Resume();
+            return;
+        }
+
         VisualElement? scheduleTarget = _target?.panel?.visualTree ?? _target;
         _stateCheck = scheduleTarget?.schedule.Execute(CheckPointerState).Every(100);
     }
@@ -355,19 +375,23 @@ public class GameInputBlockManipulator : IManipulator
     private void AcquireLock()
     {
         if (_hasLock)
-        {
             return;
-        }
 
         _hasLock = Extensions.SetGameInputDisabled(this, true);
+        if (_hasLock)
+        {
+            StartStateCheck();
+        }
     }
 
     private void ReleaseLock()
     {
-        if (!_hasLock)
+        if (IsIdleStateCheckPaused)
         {
-            return;
+            _stateCheck?.Pause();
         }
+        if (!_hasLock)
+            return;
 
         _hasLock = false;
         Extensions.SetGameInputDisabled(this, false);

@@ -3,6 +3,7 @@ using KSP.Game;
 using KSP.Messages;
 using KSP.Sim.impl;
 using KSP.Sim.ResourceSystem;
+using KSP.UI.Flight;
 using PatchManager.Shared;
 using UnityEngine;
 
@@ -13,9 +14,9 @@ namespace PatchManager.Resources
     /// </summary>
     public class NonStageableResourcesUIController : KerbalMonoBehaviour
     {
-        private const string NON_STAGEABLE_RESOURCES_UI_PANEL_PATH = "GameManager/Default Game Instance(Clone)/UI Manager(Clone)/Scaled Main Canvas/FlightHudRoot(Clone)/NonStageableResources(Clone)/KSP2UIWindow/Root/UIPanel";
         private VesselComponent? _activeVessel;
-        private GameObject? _nsResourcesUI;
+        private NonStageableResourcesUI? _nsResourcesWindow;
+        private RectTransform? _nsResourcesUI;
         private bool _needNsUiUpdate = false;
 
         private void Start()
@@ -67,10 +68,15 @@ namespace PatchManager.Resources
             PatchManager.Logger.LogInfo(
                 $"Updating the Non-Stageable Resource UI. Found {nsResourcesCount} Resources to display.");
 
-            // Find the non-stageable resources window game object
-            _nsResourcesUI =
-                GameObject.Find(
-                    NON_STAGEABLE_RESOURCES_UI_PANEL_PATH);
+            // Find the non-stageable resources panel. The window root is inactive while no resource is listed, and
+            // GameObject.Find does not see inactive objects, so the HUD instrument hands out its panel instead.
+            if (_nsResourcesUI == null)
+            {
+                if (_nsResourcesWindow == null)
+                    _nsResourcesWindow = FindAnyObjectByType<NonStageableResourcesUI>(FindObjectsInactive.Include);
+
+                _nsResourcesUI = _nsResourcesWindow != null ? _nsResourcesWindow.UIPanel : null;
+            }
 
             if (_nsResourcesUI == null)
                 return;
@@ -79,7 +85,7 @@ namespace PatchManager.Resources
             var extraResources = Math.Max(0, nsResourcesCount - 2);
 
             // Get the UI object's RectTransform
-            var rect = _nsResourcesUI.GetComponent<RectTransform>();
+            var rect = _nsResourcesUI;
 
             // Increase the UI object's vertical size
             rect.sizeDelta = new Vector2(0, 30 * extraResources);
