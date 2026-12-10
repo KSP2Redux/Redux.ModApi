@@ -1,6 +1,8 @@
 ﻿#ifndef _QUADMESHDATA
 #define _QUADMESHDATA
 
+#include "Packages/ksp2redux.sdk/Assets/Shaders/URP/Include/KSP2PqsPosition.hlsl"
+
 struct QuadMeshData
 {
     float3 position;
@@ -31,6 +33,7 @@ QuadMeshData GetQuadMeshVert(appdata v)
     #if _USE_PQS_BUFFER
     uint meshIndex = VisibleQuadMeshIndices[v.vertexID];
     data = QuadMeshDataBuffer[meshIndex];
+    data.position = KSP2_PqsResolvePosition(data.position, data.height.w);
     #else
     data.position = v.vertex;
     data.normal = v.normal;

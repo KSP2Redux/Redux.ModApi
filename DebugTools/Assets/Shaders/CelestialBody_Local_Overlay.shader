@@ -4,6 +4,7 @@ Shader "KSP2/Environment/CelestialBody/CelestialBody_Local_Overlay"
     {
         [MainTexture] _OverlayTexture ("Overlay Texture", 2D) = "black" {}
         _Strength ("Strength", float) = 0.9
+        [HideInInspector] _PqsUseLocalPosition ("PQS Local Position", Float) = 0
         [Toggle(_USE_PQS_BUFFER)] _NoComputeBuffer ("Use PQS QuadMeshDataBuffer", float) = 0.9
     }
 
