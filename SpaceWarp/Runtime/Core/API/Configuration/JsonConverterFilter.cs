@@ -20,6 +20,7 @@ public static class JsonConverterFilter
         "OpenQA.",
         "UnityEditor.",
         "Unity.AI.",
+        "Unity.Pipeline.",
         "Microsoft.VisualStudio.",
         "Mono.Cecil.",
         "NUnit.",
