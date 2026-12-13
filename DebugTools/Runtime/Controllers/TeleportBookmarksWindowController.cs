@@ -374,8 +374,20 @@ namespace DebugTools.Runtime.Controllers
 
             _bookmarksLists.Clear();
 
-            GameManager.Instance.Assets.LoadByLabel<TextAsset>(BuiltInBookmarksLabel, OnBuiltInBookmarkLoaded, delegate
+            GameManager.Instance.Assets.ReadTextAssets(BuiltInBookmarksLabel, assets =>
             {
+                if (this == null || _selectedList == null)
+                    return;
+
+                if (assets != null)
+                {
+                    foreach (TextAsset asset in assets)
+                    {
+                        if (asset != null)
+                            OnBuiltInBookmarkLoaded(asset);
+                    }
+                }
+
                 LoadSavedBookmarksLists();
                 UpdateBookmarksListsDropdown();
                 PopulateBookmarks();
