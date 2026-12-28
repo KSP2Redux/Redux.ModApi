@@ -132,10 +132,20 @@ namespace SpaceWarp2.API.SaveGameManager
         /// </param>
         public static void UnRegisterSaveLoadGameData(string modGuid, PersistenceKind persistenceKind = PersistenceKind.PerSave)
         {
+            RemoveRegistration(modGuid, persistenceKind, forgetParkedData: true);
+        }
+
+        private static void RemoveRegistration(string modGuid, PersistenceKind persistenceKind, bool forgetParkedData)
+        {
             var saveDataList = persistenceKind == PersistenceKind.PerSave ? PluginSaveData : PluginCampaignData;
             var toRemove = saveDataList.Find(p => p.ModGuid == modGuid);
             if (toRemove == null)
                 return;
+
+            if (forgetParkedData)
+            {
+                ReduxSaveGameApi.ForgetUnregisteredData(modGuid, persistenceKind);
+            }
 
             saveDataList.Remove(toRemove);
             SpaceWarpPlugin.Instance.SWLogger.LogInfo($"Unregistered '{modGuid}' for {persistenceKind.ToPersistenceString()} save/load events.");
@@ -180,7 +190,7 @@ namespace SpaceWarp2.API.SaveGameManager
             PersistenceKind persistenceKind = PersistenceKind.PerSave
         ) where T : class
         {
-            UnRegisterSaveLoadGameData(modGuid, persistenceKind);
+            RemoveRegistration(modGuid, persistenceKind, forgetParkedData: false);
             return RegisterSaveLoadGameData(modGuid, onSave, onLoad, onNew, saveData, persistenceKind);
         }
 

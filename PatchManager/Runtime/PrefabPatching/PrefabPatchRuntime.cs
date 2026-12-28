@@ -982,7 +982,7 @@ namespace PatchManager.PrefabPatching
                         );
                 }
 
-                return locations
+                return FeatureAssetIndex.FilterKeyCandidates(locations
                     .Where(
                         location =>
                             !string.Equals(
@@ -990,7 +990,7 @@ namespace PatchManager.PrefabPatching
                                 typeof(PrefabPatchResourceProvider).FullName,
                                 StringComparison.Ordinal
                             )
-                    )
+                    ), null)
                     .OrderBy(location => location.PrimaryKey, StringComparer.Ordinal)
                     .ThenBy(location => location.InternalId, StringComparer.Ordinal)
                     .FirstOrDefault()

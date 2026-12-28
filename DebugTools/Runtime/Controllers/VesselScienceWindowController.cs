@@ -3,7 +3,6 @@ using KSP.Game.Science;
 using KSP.Messages;
 using KSP.Sim.impl;
 using System.Collections.Generic;
-using System.Linq;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -41,13 +40,16 @@ namespace DebugTools.Runtime.Controllers
         private ScrollView? _reportsView;
 
         private readonly List<VesselComponent> _allVessels = new();
+        private bool _areVesselChoicesDirty = true;
+        private IGGuid? _selectionBeforeRosterClear;
         private ScienceStorageComponent? _storageComponent;
 
         private void Awake()
         {
-            Game.Messages.Subscribe<AddVesselToMapMessage>(OnVesselAdded);
-            Game.Messages.Subscribe<VesselDestroyedMessage>(OnVesselRemoved);
-            Game.Messages.Subscribe<GameLoadFinishedMessage>(OnGameLoaded);
+            Game.Messages.PersistentSubscribe<AddVesselToMapMessage>(OnVesselRosterChanged);
+            Game.Messages.PersistentSubscribe<VesselDestroyedMessage>(OnVesselRosterChanged);
+            Game.Messages.PersistentSubscribe<GameLoadFinishedMessage>(OnGameLoaded);
+            Game.Messages.PersistentSubscribe<GameStateChangedMessage>(OnGameStateChanged);
 
             GameManager.Instance.Assets.Load<Material>(PhysXBubbleMaterialAddress, mat => _regionBoundsMaterial = mat);
             GameManager.Instance.Assets.Load<PQSScienceOverlay>(PqsOverlayPrefabAddress, overlay =>
@@ -62,9 +64,10 @@ namespace DebugTools.Runtime.Controllers
             if (Game == null)
                 return;
 
-            Game.Messages.Unsubscribe<AddVesselToMapMessage>(OnVesselAdded);
-            Game.Messages.Unsubscribe<VesselDestroyedMessage>(OnVesselRemoved);
+            Game.Messages.Unsubscribe<AddVesselToMapMessage>(OnVesselRosterChanged);
+            Game.Messages.Unsubscribe<VesselDestroyedMessage>(OnVesselRosterChanged);
             Game.Messages.Unsubscribe<GameLoadFinishedMessage>(OnGameLoaded);
+            Game.Messages.Unsubscribe<GameStateChangedMessage>(OnGameStateChanged);
         }
 
         private void OnEnable()
@@ -72,6 +75,7 @@ namespace DebugTools.Runtime.Controllers
             Enable();
 
             _vessel = RootElement.Q<DropdownField>("vessel");
+            _areVesselChoicesDirty = true;
             _useActive = RootElement.Q<Toggle>("use-active");
             _useActive.value = true;
 
@@ -105,10 +109,32 @@ namespace DebugTools.Runtime.Controllers
             if (msg is GameLoadFinishedMessage { IsSuccess: false })
                 return;
 
-            _allVessels.AddRange(Game.UniverseModel.GetAllVessels());
-
-            UpdateVesselDropdown();
+            _areVesselChoicesDirty = true;
             UpdateScienceMetadata();
+        }
+
+        private void OnGameStateChanged(MessageCenterMessage message)
+        {
+            if (message is not GameStateChangedMessage { CurrentState: GameState.MainMenu })
+                return;
+
+            _allVessels.Clear();
+            _areVesselChoicesDirty = true;
+            _selectionBeforeRosterClear = null;
+            _storageComponent = null;
+
+            if (_scienceOverlay != null)
+            {
+                _scienceOverlay.enabled = false;
+                _scienceOverlay.SetCelestialBody(null);
+                _scienceOverlay.SetScienceRegionsDataProvider(null);
+            }
+
+            if (_regionBoundsMaterial != null && PQSObject.RegionBoundingSphereMaterial == _regionBoundsMaterial)
+            {
+                PQSObject.ShowScienceRegionInfo = false;
+                PQSObject.RegionBoundingSphereMaterial = null;
+            }
         }
 
         private void UpdateScienceMetadata()
@@ -127,38 +153,68 @@ namespace DebugTools.Runtime.Controllers
             }
         }
 
-        private void OnVesselAdded(MessageCenterMessage msg)
+        private void OnVesselRosterChanged(MessageCenterMessage message) => _areVesselChoicesDirty = true;
+
+        private void ClearVesselRoster()
         {
-            if (msg is AddVesselToMapMessage addVesselToMapMessage)
-            {
-                _allVessels.Add(addVesselToMapMessage.Vessel);
-                UpdateVesselDropdown();
-            }
+            if (_allVessels.Count == 0)
+                return;
+
+            // Keep the selection while releasing the closed window's vessel references.
+            int selectedIndex = _vessel?.index ?? -1;
+            _selectionBeforeRosterClear = selectedIndex >= 0 && selectedIndex < _allVessels.Count
+                ? _allVessels[selectedIndex].GlobalId
+                : null;
+            _allVessels.Clear();
         }
 
-        private void OnVesselRemoved(MessageCenterMessage msg)
+        private void UpdateVesselDropdown(DropdownField dropdown, IEnumerable<VesselComponent>? vessels)
         {
-            if (msg is VesselDestroyedMessage vesselDestroyedMessage)
+            _areVesselChoicesDirty = false;
+            ClearVesselRoster();
+            IGGuid? selectedId = _selectionBeforeRosterClear;
+            _selectionBeforeRosterClear = null;
+
+            int selectedIndex = -1;
+            var choices = new List<string>();
+            if (vessels != null)
             {
-                _allVessels.Remove(vesselDestroyedMessage.Vessel);
-                UpdateVesselDropdown();
+                foreach (VesselComponent vessel in vessels)
+                {
+                    if (vessel == null || vessel.IsDestroyedOrBeingDestroyed || vessel.mainBody == null)
+                        continue;
+
+                    if (vessel.GlobalId == selectedId)
+                        selectedIndex = _allVessels.Count;
+
+                    _allVessels.Add(vessel);
+                    choices.Add($"{vessel.DisplayName} ({vessel.mainBody.bodyName})");
+                }
             }
-        }
 
-        private void UpdateVesselDropdown()
-        {
-            // A destroyed vessel never publishes VesselDestroyedMessage, so entries for vessels
-            // that no longer exist can only be dropped here.
-            _allVessels.RemoveAll(v => v == null || v.IsDestroyedOrBeingDestroyed);
-
-            _vessel!.choices.Clear();
-            _vessel.choices = _allVessels.Select(p => p.DisplayName + " (" + p.mainBody.bodyName + ")").ToList();
+            dropdown.choices = choices;
+            dropdown.index = selectedIndex;
         }
 
         private void LateUpdate()
         {
-            if (!IsWindowOpen) return;
+            if (!IsWindowOpen)
+            {
+                if (_areVesselChoicesDirty)
+                    ClearVesselRoster();
+                return;
+            }
 
+            if (Game == null || Game.SaveLoadManager?.IsLoading == true)
+                return;
+
+            if (_areVesselChoicesDirty && _vessel != null)
+            {
+                var vessels = Game.GlobalGameState.GetState() == GameState.MainMenu
+                    ? null
+                    : Game.UniverseModel?.GetAllVessels();
+                UpdateVesselDropdown(_vessel, vessels);
+            }
             if (!TryGetVessel(out var vessel) || vessel == null)
             {
                 SetDefaultLabels();
@@ -196,6 +252,9 @@ namespace DebugTools.Runtime.Controllers
 
             if (_useActive.value)
             {
+                if (Game == null || Game.GlobalGameState.GetState() == GameState.MainMenu || Game.ViewController == null)
+                    return false;
+
                 vessel = Game.ViewController.GetActiveSimVessel();
                 _vessel.index = _allVessels.IndexOf(vessel);
                 return true;
