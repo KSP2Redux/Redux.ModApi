@@ -8,6 +8,15 @@
     padding: 12px;
 }
 
+/* The regional dot fonts have different line heights. Keep the row as tall as the back button. */
+#title-bar > .unity-label.localized-cjk {
+    height: 32px;
+    margin-bottom: 0;
+    -unity-text-align: middle-left;
+    padding-top: 0;
+    padding-bottom: 2px;
+}
+
 #body-container {
     flex-direction: row;
     flex-grow: 1;

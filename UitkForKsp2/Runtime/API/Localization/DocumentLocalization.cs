@@ -1,5 +1,6 @@
 ﻿using System.Collections.Generic;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using UitkForKsp2;
 using UitkForKsp2.API;
 using UitkForKsp2.MVVM.Converters;
@@ -18,6 +19,9 @@ using UnityEngine.UIElements;
 public class DocumentLocalization : MonoBehaviour
 {
     public const string UppercaseClass = "uppercase";
+
+    // Match whole runs of ideographs, kana, Hangul and their punctuation, leaving Latin abbreviations alone.
+    private static readonly Regex CjkRun = new(@"[\u3000-\u31FF\u3400-\u9FFF\uAC00-\uD7A3\uF900-\uFAFF\uFF01-\uFF60]+");
 
     private PanelRenderer? _renderer;
 
@@ -333,7 +337,28 @@ public class DocumentLocalization : MonoBehaviour
                 localization = localization.ToUpperInvariant();
             }
 
+            if (element is TextElement text)
+            {
+                localization = AlignDisplayText(text, localization);
+            }
+
             element.GetType().GetProperty("text")?.SetValue(element, localization);
         }
+    }
+
+    // Use the translated characters, since the same locale can show both translated and English captions.
+    private static string AlignDisplayText(TextElement text, string value)
+    {
+        Match run = CjkRun.Match(value);
+        text.EnableInClassList("localized-cjk", run.Success);
+        if (!run.Success || run.Length == value.Length || !text.ClassListContains("oab-window-header-title")
+            || !text.enableRichText || value.Contains('<'))
+        {
+            return value;
+        }
+
+        // In the 11 px title Fusion Pixel sits 2 px below Roses capitals. UI Toolkit recenters a mixed
+        // line on its raised glyphs, so match the theme's 2 px translation to keep the Latin pixels still.
+        return CjkRun.Replace(value, "<voffset=2px>$&</voffset>");
     }
 }
