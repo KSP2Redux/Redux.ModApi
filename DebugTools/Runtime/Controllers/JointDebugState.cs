@@ -35,7 +35,7 @@ namespace DebugTools.Runtime.Controllers
         public static bool ShowAnalytical => _showAnalytical;
         public static bool ShowLegacy => _showLegacy;
         public static bool ShowMarkers => _showMarkers;
-        public static bool ShowStressGauges => Configuration.StructuralStressGauges?.Value ?? false;
+        public static bool ShowStressGauges => PersistentProfileManager.IsStressGauges;
         public static JointDebugSortMode SortMode => _sortMode;
         public static string HoveredConnectionId => _hoveredConnectionId;
         public static string SelectedConnectionId => _selectedConnectionId;
@@ -75,8 +75,7 @@ namespace DebugTools.Runtime.Controllers
         public static void SetShowStressGauges(bool value)
         {
             if (ShowStressGauges == value) return;
-            Configuration.StructuralStressGauges.Value = value;
-            PhysicsSettings.STRUCTURAL_STRESS_GAUGES_ENABLED = value;
+            PersistentProfileManager.IsStressGauges = value;
             NotifyChanged();
         }
 
